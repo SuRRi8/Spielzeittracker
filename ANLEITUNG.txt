@@ -33,6 +33,9 @@ vom Home-Bildschirm auch ohne Internet, und alle Daten bleiben auf dem iPad.
      ersetzt) und "Commit changes" tippen. 1 bis 2 Minuten warten.
    - Netlify: dein Projekt öffnen > "Deploys" und den neuen
      Ordner "spielzeit" auf das Feld ziehen. Die Adresse bleibt gleich.
-   - Am iPad die App mit Internet zweimal öffnen: beim ersten Mal
-     lädt sie die neue Version, beim zweiten Mal läuft sie.
-   - Kader, Fotos und gespeicherte Spiele bleiben erhalten.
+   - Am iPad holt sich die App die neue Version selbst, sobald sie mit
+     Internet geöffnet wird oder wieder in den Vordergrund kommt. Steht die
+     Spieluhr, lädt sie sofort neu. Läuft die Uhr, erscheint oben
+     "Eine neue Version der App ist bereit" mit dem Knopf "Jetzt laden".
+   - Kader, Fotos, Einteilung, Spielstand und gespeicherte Spiele bleiben
+     erhalten.

@@ -182,6 +182,12 @@ img { max-width: 100%; }
 
 .hint { margin: 0; padding: 9px 14px; border-radius: 10px; background: var(--surface-2); color: var(--ink-2); font-size: .92rem; }
 .hint b { color: var(--ink); font-weight: 600; }
+.hint-btn {
+  appearance: none; min-height: 40px; margin: 2px 6px; padding: 0 14px; vertical-align: middle;
+  border-radius: 8px; border: 1px solid var(--court); background: var(--court); color: var(--court-ink);
+  font-weight: 600; font-size: .92rem; cursor: pointer;
+}
+.hint-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .hint.warn { background: var(--warn-bg); color: var(--ink); }
 
 /* ---------- Raster ---------- */
@@ -1086,6 +1092,7 @@ img { max-width: 100%; }
   /* ================= Ansicht: Spielfeld oder Raster ================= */
   let tiles = [];
   let mode = 'game';
+  let updateWaiting = false; // neue App-Version geladen, wartet auf einen ruhigen Moment
   const field = $('field'), zonesEl = $('zones'), linesEl = $('lines'), courtEl = $('court');
   const bench = $('bench'), benchHead = $('benchHead'), benchTiles = $('benchTiles'), posbar = $('posbar');
 
@@ -1333,11 +1340,13 @@ img { max-width: 100%; }
 
   function paintHint() {
     let html = '', warn = false;
-    if (mode === 'game') {
+    if (updateWaiting) {
+      html = 'Eine neue Version der App ist bereit. <button type="button" class="hint-btn" data-act="reload">Jetzt laden</button> Spielstand und Daten bleiben erhalten.';
+    } else if (mode === 'game') {
       if (rosterIsBlank()) html = 'Noch kein Kader eingetragen. Tippe auf <b>Menü → Kader bearbeiten</b>, um Fotos, Nummern und Namen einzutragen. Danach den Spieltagskader wählen, die Startaufstellung antippen und <b>Anpfiff</b> drücken.';
       else if (G.squad.length > MAX_SQUAD && phase() === 'pre') { html = G.squad.length + ' Spielerinnen sind nominiert, im Spielbericht stehen höchstens 16. Tippe auf <b>Menü → Spieltagskader</b>.'; warn = true; }
       else if (G.squad.length === 0) html = 'Niemand im Spieltagskader. Tippe auf <b>Menü → Spieltagskader</b>.';
-      else if (S.view === 'field' && !anyPlaced()) html = 'Für die Feldansicht teilst du die Spielerinnen einmal ihren Positionen zu: <b>Menü → Positionen einteilen</b>. Bis dahin siehst du das Raster.';
+      else if (S.view === 'field' && !anyPlaced()) html = 'Für die Feldansicht teilst du die Spielerinnen einmal ihren Positionen zu. Bis dahin siehst du das Raster. <button type="button" class="hint-btn" data-act="pos">Positionen einteilen</button>';
     }
     hint.innerHTML = html;
     hint.hidden = !html;
@@ -1541,6 +1550,12 @@ img { max-width: 100%; }
   undoBtn.addEventListener('click', undo);
   $('sumBtn').addEventListener('click', openSummary);
   $('editDone').addEventListener('click', () => setMode('game'));
+  hint.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    if (b.dataset.act === 'reload') location.reload();
+    else if (b.dataset.act === 'pos') setMode('pos');
+  });
   $('squadDone').addEventListener('click', () => setMode('game'));
 
   function setOpp(v) {
@@ -2163,9 +2178,28 @@ img { max-width: 100%; }
   document.addEventListener('pointerdown', keepAwake, { passive: true });
   document.addEventListener('visibilitychange', () => { keepAwake(); if (document.visibilityState === 'visible') tick(); });
 
-  /* ================= Offline (installierte App) ================= */
+  /* ================= Offline (installierte App) und Updates ================= */
+  // Beim Öffnen und jedes Mal, wenn die App wieder in den Vordergrund kommt, fragt sie nach einer neuen Version.
+  // Ist eine da, lädt sie neu, sobald die Spieluhr steht; läuft die Uhr, erscheint oben ein Hinweis mit Knopf.
+  function reloadIfSafe() {
+    if (!updateWaiting) return;
+    const busy = running() || drag || mode !== 'game' || sheets.some((s) => !s.hidden);
+    if (busy) { paintHint(); return; }
+    location.reload();
+  }
   if (!IS_PREVIEW && 'serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      const check = () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); };
+      document.addEventListener('visibilitychange', check);
+      setInterval(check, 30 * 60000);
+    }).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) return; // erste Installation: die Seite ist schon aktuell
+      updateWaiting = true;
+      reloadIfSafe();
+    });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reloadIfSafe(); });
   }
 
   /* ================= Start ================= */
