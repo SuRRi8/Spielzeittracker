@@ -737,6 +737,7 @@ img { max-width: 100%; }
     <div class="sheet-actions">
       <button class="btn grow" type="button" id="sumLeft">Neues Spiel</button>
       <button class="btn" type="button" id="copyBtn">Als Text kopieren</button>
+      <button class="btn" type="button" id="pdfBtn">Als PDF</button>
       <button class="btn" type="button" id="sumSave">Spiel speichern</button>
       <button class="btn" type="button" id="sumClose">Schließen</button>
     </div>
@@ -763,7 +764,10 @@ img { max-width: 100%; }
         </table>
       </div>
     </div>
-    <div class="sheet-actions"><button class="btn btn-go" type="button" id="arcClose">Schließen</button></div>
+    <div class="sheet-actions">
+      <button class="btn" type="button" id="seasonPdfBtn" hidden>Saison als PDF</button>
+      <button class="btn btn-go" type="button" id="arcClose">Schließen</button>
+    </div>
   </section>
 </div>
 
@@ -1975,23 +1979,14 @@ img { max-width: 100%; }
       arcGames.append(b);
     }
 
-    const agg = new Map();
-    for (const r of games) for (const p of r.players) {
-      if (p.nominated === false) continue;
-      const s = agg.get(p.id) || { n: 0, ms: 0, t1: 0, t2: 0 };
-      const t = tierOf(p.ms);
-      s.n++; s.ms += p.ms; if (t === 1) s.t1++; else if (t === 2) s.t2++;
-      agg.set(p.id, s);
-    }
+    $('seasonPdfBtn').hidden = arcTab !== 'season' || !games.length;
     $('seasonMeta').textContent = games.length
       ? games.length + (games.length === 1 ? ' gespeichertes Spiel' : ' gespeicherte Spiele') + '. „Spiele“ zählt die Nominierungen. Die letzten beiden Spalten zählen, wie oft eine Spielerin unter ' + S.t1 + ' Minuten bzw. zwischen ' + S.t1 + ' und ' + S.t2 + ' Minuten blieb.'
       : 'Sobald Spiele gespeichert sind, erscheint hier die Saisonübersicht.';
     $('seasonT1Th').textContent = 'unter ' + S.t1;
     $('seasonT2Th').textContent = S.t1 + '–' + S.t2;
-    const rows = roster.map((p) => Object.assign({ p }, agg.get(p.id) || { n: 0, ms: 0, t1: 0, t2: 0 }))
-      .sort((a, b) => b.ms - a.ms || nrKey(a.p) - nrKey(b.p));
     const frag = document.createDocumentFragment();
-    for (const r of rows) {
+    for (const r of seasonRows()) {
       const tr = document.createElement('tr');
       const td = (text, c) => { const el = document.createElement('td'); if (c) el.className = c; el.textContent = text; tr.append(el); };
       td(r.p.nr || '–', 'nr-c');
@@ -2005,6 +2000,328 @@ img { max-width: 100%; }
     }
     $('seasonBody').replaceChildren(frag);
   }
+  // Summen pro Spielerin über alle gespeicherten Spiele (nur Spiele, in denen sie nominiert war)
+  function seasonRows() {
+    const agg = new Map();
+    for (const r of games) for (const p of r.players) {
+      if (p.nominated === false) continue;
+      const s = agg.get(p.id) || { n: 0, ms: 0, t1: 0, t2: 0 };
+      const t = tierOf(p.ms);
+      s.n++; s.ms += p.ms; if (t === 1) s.t1++; else if (t === 2) s.t2++;
+      agg.set(p.id, s);
+    }
+    return roster.map((p) => Object.assign({ p }, agg.get(p.id) || { n: 0, ms: 0, t1: 0, t2: 0 }))
+      .sort((a, b) => b.ms - a.ms || nrKey(a.p) - nrKey(b.p));
+  }
+
+  /* ================= PDF-Export ================= */
+  // Eigener kleiner PDF-Schreiber: Standardschrift Helvetica (in jedem PDF-Programm vorhanden), Text,
+  // Flächen und Linien. Braucht weder Internet noch eine Fremdbibliothek.
+  function pdfDoc() {
+    const PW = 595.28, PH = 841.89; // A4 hoch, in Punkt
+    const WIN = { 0x20AC: 0x80, 0x201A: 0x82, 0x0192: 0x83, 0x201E: 0x84, 0x2026: 0x85, 0x2020: 0x86, 0x2021: 0x87, 0x02C6: 0x88,
+      0x2030: 0x89, 0x0160: 0x8A, 0x2039: 0x8B, 0x0152: 0x8C, 0x017D: 0x8E, 0x2018: 0x91, 0x2019: 0x92, 0x201C: 0x93, 0x201D: 0x94,
+      0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97, 0x02DC: 0x98, 0x2122: 0x99, 0x0161: 0x9A, 0x203A: 0x9B, 0x0153: 0x9C, 0x017E: 0x9E, 0x0178: 0x9F };
+    const EXTRA = { 'ł': 'l', 'Ł': 'L', 'đ': 'd', 'Đ': 'D', 'ı': 'i', '→': '->', '↔': '<->', '≥': '>=', '≤': '<=', ' ': ' ', ' ': ' ', ' ': ' ' };
+    // Text in die PDF-Zeichentabelle (WinAnsi) übersetzen; z. B. „ć“ wird zu „c“
+    const enc = (s) => {
+      let o = '';
+      for (const ch of String(s)) {
+        const c = ch.codePointAt(0);
+        if ((c >= 0x20 && c <= 0x7E) || (c >= 0xA0 && c <= 0xFF)) o += String.fromCharCode(c);
+        else if (WIN[c]) o += String.fromCharCode(WIN[c]);
+        else if (EXTRA[ch]) o += EXTRA[ch];
+        else if (c < 0x20) o += ' ';
+        else { const b = ch.normalize('NFD').replace(/[̀-ͯ]/g, ''); o += /^[\x20-\x7e\xa0-\xff]+$/.test(b) ? b : '?'; }
+      }
+      return o;
+    };
+    const esc = (s) => s.replace(/[\\()]/g, (m) => '\\' + m);
+    const n = (v) => String(Math.round(v * 100) / 100);
+    const col = (hex) => { const h = hex.replace('#', ''); return [0, 2, 4].map((i) => n(parseInt(h.slice(i, i + 2), 16) / 255)).join(' '); };
+    let cv = null;
+    try { cv = document.createElement('canvas').getContext('2d'); } catch (e) { cv = null; }
+    // Arial hat dieselben Breiten wie Helvetica, darum misst die App mit der Systemschrift
+    const width = (s, size, bold) => {
+      if (!cv) return String(s).length * size * 0.52;
+      cv.font = (bold ? 'bold ' : '') + '100px Helvetica, Arial, "Liberation Sans", sans-serif';
+      return cv.measureText(String(s)).width * size / 100;
+    };
+    const pages = [];
+    let ops = null;
+    const d = {
+      W: PW, H: PH, M: 40, y: 40, width,
+      page() { ops = []; pages.push(ops); d.y = d.M; return d; },
+      rect(x, y, w, h, fill) { ops.push(col(fill) + ' rg ' + n(x) + ' ' + n(PH - y - h) + ' ' + n(w) + ' ' + n(h) + ' re f'); },
+      line(x1, y1, x2, y2, color, lw) { ops.push(col(color) + ' RG ' + n(lw || 0.75) + ' w ' + n(x1) + ' ' + n(PH - y1) + ' m ' + n(x2) + ' ' + n(PH - y2) + ' l S'); },
+      fit(s, size, bold, maxW) {
+        s = String(s);
+        if (!maxW || width(s, size, bold) <= maxW) return s;
+        while (s.length > 1 && width(s + '…', size, bold) > maxW) s = s.slice(0, -1);
+        return s.trimEnd() + '…';
+      },
+      // y ist die Grundlinie, gemessen von oben
+      text(s, x, y, o) {
+        o = o || {};
+        const size = o.size || 10, bold = !!o.bold;
+        const t = d.fit(s, size, bold, o.maxW);
+        const w = width(t, size, bold);
+        const tx = o.align === 'right' ? x - w : o.align === 'center' ? x - w / 2 : x;
+        ops.push('BT /' + (bold ? 'F2' : 'F1') + ' ' + n(size) + ' Tf ' + col(o.color || '#0E1525') + ' rg ' + n(tx) + ' ' + n(PH - y) + ' Td (' + esc(enc(t)) + ') Tj ET');
+        return w;
+      },
+      wrap(s, size, bold, maxW) {
+        const lines = [];
+        let cur = '';
+        for (const wd of String(s).split(/\s+/)) {
+          const t = cur ? cur + ' ' + wd : wd;
+          if (!cur || width(t, size, bold) <= maxW) cur = t; else { lines.push(cur); cur = wd; }
+        }
+        if (cur) lines.push(cur);
+        return lines;
+      },
+      eachPage(fn) { pages.forEach((p, i) => { ops = p; fn(i, pages.length); }); },
+      blob(title) {
+        const objs = [];
+        const add = (s) => { objs.push(s); return objs.length; };
+        const catId = add(''), pagesId = add('');
+        const f1 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+        const f2 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+        const kids = pages.map((p) => {
+          const s = p.join('\n');
+          const c = add('<< /Length ' + s.length + ' >>\nstream\n' + s + '\nendstream');
+          return add('<< /Type /Page /Parent ' + pagesId + ' 0 R /MediaBox [0 0 ' + n(PW) + ' ' + n(PH) + '] /Resources << /Font << /F1 ' + f1 + ' 0 R /F2 ' + f2 + ' 0 R >> >> /Contents ' + c + ' 0 R >>');
+        });
+        objs[catId - 1] = '<< /Type /Catalog /Pages ' + pagesId + ' 0 R >>';
+        objs[pagesId - 1] = '<< /Type /Pages /Kids [' + kids.map((k) => k + ' 0 R').join(' ') + '] /Count ' + kids.length + ' >>';
+        const t = new Date(), p2 = (v) => String(v).padStart(2, '0');
+        const stamp = t.getFullYear() + p2(t.getMonth() + 1) + p2(t.getDate()) + p2(t.getHours()) + p2(t.getMinutes()) + p2(t.getSeconds());
+        const info = add('<< /Title (' + esc(enc(title)) + ') /Creator (Handball Spielzeit) /Producer (Handball Spielzeit) /CreationDate (D:' + stamp + ') >>');
+        let out = '%PDF-1.4\n%âãÏÓ\n';
+        const offs = objs.map((o, i) => { const at = out.length; out += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; return at; });
+        const xref = out.length;
+        out += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' + offs.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('');
+        out += 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root ' + catId + ' 0 R /Info ' + info + ' 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
+        const bytes = new Uint8Array(out.length);
+        for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 0xFF;
+        return new Blob([bytes], { type: 'application/pdf' });
+      }
+    };
+    return d;
+  }
+
+  const PDF_INK = '#0E1525', PDF_INK2 = '#546179', PDF_MUTE = '#7A8599', PDF_RULE = '#DFE5EE', PDF_BLUE = '#1D5BCF';
+  const PDF_T1 = { bg: '#FFDDB8', line: '#E07800' }, PDF_T2 = { bg: '#FFEFBF', line: '#D9A400' };
+
+  // Tabelle mit Seitenumbruch. cols: { h (\n = zweite Zeile), w, align }. rows: { section, line } oder
+  // { cells, bold: [Spalten], dim: [Spalten], bg, stripe, bar: { col, pct } }
+  function pdfTable(d, cols, rows) {
+    const M = d.M, ROW = 17, BOTTOM = d.H - 58;
+    const xs = [];
+    let x = M;
+    for (const c of cols) { xs.push(x); x += c.w; }
+    const tw = x - M;
+    const cellX = (i) => (cols[i].align === 'right' ? xs[i] + cols[i].w - 4 : xs[i] + 4);
+    const align = (i) => (cols[i].align === 'right' ? 'right' : 'left');
+    const head = () => {
+      const lines = cols.map((c) => String(c.h).split('\n'));
+      const h = lines.some((l) => l.length > 1) ? 28 : 20;
+      cols.forEach((c, i) => lines[i].forEach((t, k) => {
+        d.text(t, cellX(i), d.y + h - 6 - (lines[i].length - 1 - k) * 9, { size: 7.5, bold: true, color: PDF_INK2, align: align(i), maxW: c.w - 6 });
+      }));
+      d.line(M, d.y + h, M + tw, d.y + h, '#9AA6B8', 1);
+      d.y += h;
+    };
+    const room = (h) => { if (d.y + h > BOTTOM) { d.page(); head(); } };
+    head();
+    for (const r of rows) {
+      if (r.section) {
+        room(6 + ROW + ROW); // Abschnittstitel nie allein am Seitenende
+        d.y += 6;
+        d.text(r.section, M + 4, d.y + ROW - 5, { size: 8, bold: true, color: PDF_INK, maxW: tw - 8 });
+        d.line(M, d.y + ROW, M + tw, d.y + ROW, r.line || '#B8C2D1', 1.5);
+        d.y += ROW;
+        continue;
+      }
+      room(ROW);
+      if (r.bg) d.rect(M, d.y, tw, ROW, r.bg);
+      if (r.stripe) d.rect(M, d.y, 3, ROW, r.stripe);
+      r.cells.forEach((v, i) => {
+        if (r.bar && r.bar.col === i) {
+          const bw = cols[i].w - 36, bx = xs[i] + 4, by = d.y + ROW / 2 - 2;
+          d.rect(bx, by, bw, 4, PDF_RULE);
+          if (r.bar.pct > 0) d.rect(bx, by, bw * Math.min(1, r.bar.pct / 100), 4, PDF_BLUE);
+          d.text(v, xs[i] + cols[i].w - 4, d.y + ROW - 5, { size: 8.5, color: PDF_INK2, align: 'right' });
+          return;
+        }
+        const bold = !!(r.bold && r.bold.includes(i));
+        const color = r.dim && r.dim.includes(i) ? PDF_MUTE : PDF_INK;
+        d.text(v, cellX(i), d.y + ROW - 5, { size: bold ? 9.5 : 9, bold, color, align: align(i), maxW: cols[i].w - 8 });
+      });
+      d.line(M, d.y + ROW, M + tw, d.y + ROW, PDF_RULE, 0.5);
+      d.y += ROW;
+    }
+  }
+
+  function pdfNotes(d, texts) {
+    const W = d.W - 2 * d.M;
+    for (const t of texts) {
+      for (const ln of d.wrap(t, 8.5, false, W)) {
+        if (d.y > d.H - 62) d.page();
+        d.text(ln, d.M, d.y, { size: 8.5, color: PDF_INK2 });
+        d.y += 12;
+      }
+      d.y += 3;
+    }
+  }
+
+  function pdfFooter(d) {
+    let made = '';
+    try { made = new Date().toLocaleString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { made = fmtDate(new Date().toISOString()); }
+    d.eachPage((i, total) => {
+      d.line(d.M, d.H - 42, d.W - d.M, d.H - 42, PDF_RULE, 0.5);
+      d.text('Handball Spielzeit · erstellt am ' + made, d.M, d.H - 30, { size: 8, color: PDF_MUTE });
+      d.text('Seite ' + (i + 1) + ' von ' + total, d.W - d.M, d.H - 30, { size: 8, color: PDF_MUTE, align: 'right' });
+    });
+  }
+
+  function pdfHeading(d, kicker, title, meta) {
+    const W = d.W - 2 * d.M;
+    d.text(kicker, d.M, d.y + 9, { size: 9, bold: true, color: PDF_BLUE });
+    d.text(title, d.M, d.y + 33, { size: 22, bold: true, maxW: W });
+    d.y += 50;
+    d.text(meta, d.M, d.y, { size: 10, color: PDF_INK2, maxW: W });
+    d.y += 18;
+  }
+
+  // Ein Spiel: Rangliste in den drei Belastungsstufen
+  function gamePdf(rec, live) {
+    const d = pdfDoc().page();
+    const { cool, t2, t1, out } = groupRows(rec);
+    const prior = priorLoad(rec);
+    const midGame = live && phase() !== 'end' && rec.dur > 0;
+    pdfHeading(d, 'Spielzeiten', rec.opp ? 'gegen ' + rec.opp : 'Spiel vom ' + fmtDate(rec.date), metaText(rec) + (midGame ? ' · Zwischenstand' : ''));
+    let lx = d.M;
+    const chip = (bg, line, label) => {
+      d.rect(lx, d.y - 8, 11, 10, bg);
+      d.rect(lx, d.y - 8, 2.5, 10, line);
+      lx += 16;
+      lx += d.text(label, lx, d.y, { size: 9 }) + 18;
+    };
+    chip(PDF_T1.bg, PDF_T1.line, 'Volles Sprintprogramm: unter ' + S.t1 + ' Min');
+    chip(PDF_T2.bg, PDF_T2.line, 'Reduzierte Sprints: ' + S.t1 + ' bis ' + S.t2 + ' Min');
+    chip('#EEF1F5', '#9AA6B8', 'Cooldown: ab ' + S.t2 + ' Min');
+    d.y += 12;
+    const dl = daysLabel();
+    const cols = [
+      { h: 'Nr.', w: 26 }, { h: 'Spielerin', w: 120 }, { h: 'Pos.', w: 24 },
+      { h: 'Gesamt', w: 46, align: 'right' }, { h: '1. HZ', w: 40, align: 'right' }, { h: '2. HZ', w: 40, align: 'right' },
+      { h: 'Einsätze', w: 46, align: 'right' }, { h: 'Längster\nBlock', w: 52, align: 'right' },
+      { h: dl.replace(' ', '\n'), w: 64, align: 'right' }, { h: 'Anteil', w: 57 }
+    ];
+    const showH2 = rec.h2 != null;
+    const row = (r, tier) => {
+      const st = statsOf(r, rec), pl = prior.get(r.id);
+      const pct = rec.dur > 0 ? Math.min(100, (r.ms / rec.dur) * 100) : 0;
+      return {
+        cells: [r.nr || '–', r.name, r.pos || '', fmt(r.ms), fmt(r.h1), showH2 ? fmt(r.h2) : '–',
+          st ? String(st.n) : '–', st && st.n ? fmt(st.longest) : '–', pl ? fmt(pl.ms) + ' (' + pl.n + ' Sp.)' : '–', Math.round(pct) + ' %'],
+        bold: [3], dim: pl ? [] : [8], bg: tier ? tier.bg : null, stripe: tier ? tier.line : null, bar: { col: 9, pct }
+      };
+    };
+    const count = (k) => k + (k === 1 ? ' Spielerin' : ' Spielerinnen');
+    pdfTable(d, cols, [
+      { section: 'Ab ' + S.t2 + ' Minuten · Cooldown · ' + count(cool.length) },
+      ...cool.map((r) => row(r)),
+      { section: S.t1 + ' bis ' + S.t2 + ' Minuten · Reduzierte Sprints · ' + count(t2.length), line: PDF_T2.line },
+      ...t2.map((r) => row(r, PDF_T2)),
+      { section: 'Unter ' + S.t1 + ' Minuten · Volles Sprintprogramm · ' + count(t1.length), line: PDF_T1.line },
+      ...t1.map((r) => row(r, PDF_T1))
+    ]);
+    d.y += 18;
+    const notes = [];
+    if (out.length) notes.push('Nicht im Spieltagskader: ' + out.map((r) => (r.nr ? '#' + r.nr + ' ' : '') + r.name).join(', ') + '.');
+    notes.push('Einsätze zählen die Zeit am Stück auf dem Feld, die Halbzeitpause beendet einen Einsatz. „' + dl + '“ zeigt die Spielminuten aus gespeicherten Spielen der ' + S.days + (S.days === 1 ? ' Tag' : ' Tage') + ' vor diesem Spiel.');
+    pdfNotes(d, notes);
+    pdfFooter(d);
+    return d.blob('Spielzeiten' + (rec.opp ? ' gegen ' + rec.opp : '') + (rec.date ? ' ' + fmtDate(rec.date) : ''));
+  }
+
+  // Saison: Summen pro Spielerin und Liste der gespeicherten Spiele
+  function seasonPdf() {
+    const d = pdfDoc().page();
+    pdfHeading(d, 'Saisonübersicht', 'Spielzeiten der Saison',
+      games.length + (games.length === 1 ? ' gespeichertes Spiel' : ' gespeicherte Spiele') + ' · Stand ' + fmtDate(new Date().toISOString()));
+    d.y += 4;
+    pdfTable(d, [
+      { h: 'Nr.', w: 26 }, { h: 'Spielerin', w: 150 }, { h: 'Pos.', w: 32 }, { h: 'Spiele', w: 50, align: 'right' },
+      { h: 'Minuten', w: 62, align: 'right' }, { h: 'Ø pro Spiel', w: 62, align: 'right' },
+      { h: 'unter ' + S.t1 + '\nMin', w: 60, align: 'right' }, { h: S.t1 + '–' + S.t2 + '\nMin', w: 73, align: 'right' }
+    ], seasonRows().map((r) => ({
+      cells: [r.p.nr || '–', displayName(r.p), posOf(r.p.id) || '', String(r.n), fmt(r.ms), r.n ? fmt(r.ms / r.n) : '–', String(r.t1), String(r.t2)],
+      bold: [4], dim: r.n ? [] : [3, 4, 5, 6, 7]
+    })));
+    d.y += 26;
+    if (d.y > d.H - 140) d.page();
+    d.text('Gespeicherte Spiele', d.M, d.y, { size: 13, bold: true });
+    d.y += 6;
+    pdfTable(d, [
+      { h: 'Datum', w: 92 }, { h: 'Gegner', w: 203 }, { h: 'Spieluhr', w: 60, align: 'right' }, { h: 'Timeouts', w: 50, align: 'right' },
+      { h: 'Volle\nSprints', w: 55, align: 'right' }, { h: 'Reduzierte\nSprints', w: 55, align: 'right' }
+    ], games.map((r) => {
+      const g = groupRows(r);
+      return { cells: [fmtDate(r.date, true), r.opp || '–', fmt(r.dur), String(r.tos || 0), String(g.t1.length), String(g.t2.length)] };
+    }));
+    d.y += 18;
+    pdfNotes(d, ['„Spiele“ zählt die Nominierungen. Die Spalten „unter ' + S.t1 + ' Min“ und „' + S.t1 + '–' + S.t2 + ' Min“ zählen, wie oft eine Spielerin in dieser Belastungsstufe lag.']);
+    pdfFooter(d);
+    return d.blob('Saisonübersicht Spielzeiten');
+  }
+
+  const fileSlug = (parts) => parts.filter(Boolean).join(' ').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss')
+    .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase();
+
+  // Datei ans Teilen-Menü geben (In Dateien sichern, Mail, WhatsApp, Drucken …); sonst als Download
+  async function shareFile(blob, name, title) {
+    if (IS_PREVIEW) { toast('In der Vorschau nicht möglich. In der App auf dem iPad funktioniert es.', true); return false; }
+    try {
+      const file = new File([blob], name, { type: blob.type });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title });
+        return true;
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return false;
+    }
+    try {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = name;
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      return true;
+    } catch (e) {
+      toast('Die Datei konnte nicht erstellt werden.', true);
+      return false;
+    }
+  }
+
+  $('pdfBtn').addEventListener('click', () => {
+    const rec = currentRec();
+    if (!rec) return;
+    let blob;
+    try { blob = gamePdf(rec, !!(sumCtx && sumCtx.live)); }
+    catch (e) { toast('Das PDF konnte nicht erstellt werden.', true); return; }
+    shareFile(blob, fileSlug(['spielzeiten', (rec.date || new Date().toISOString()).slice(0, 10), rec.opp]) + '.pdf',
+      'Spielzeiten' + (rec.opp ? ' gegen ' + rec.opp : ''));
+  });
+  $('seasonPdfBtn').addEventListener('click', () => {
+    let blob;
+    try { blob = seasonPdf(); }
+    catch (e) { toast('Das PDF konnte nicht erstellt werden.', true); return; }
+    shareFile(blob, fileSlug(['saison-spielzeiten', new Date().toISOString().slice(0, 10)]) + '.pdf', 'Saisonübersicht Spielzeiten');
+  });
+
   tabGames.addEventListener('click', () => { arcTab = 'games'; renderArchive(); });
   tabSeason.addEventListener('click', () => { arcTab = 'season'; renderArchive(); });
   $('arcClose').addEventListener('click', () => { arcScrim.hidden = true; });
