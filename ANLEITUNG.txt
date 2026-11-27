@@ -28,7 +28,10 @@ vom Home-Bildschirm auch ohne Internet, und alle Daten bleiben auf dem iPad.
      Automatische Sperre auf "Nie" stellen.
 
 4. Neue Version einspielen
-   - In Netlify dein Projekt öffnen > "Deploys" und den neuen
+   - GitHub: im Repository "Add file" > "Upload files", alle Dateien
+     aus dem neuen Ordner "spielzeit" wählen (gleiche Namen werden
+     ersetzt) und "Commit changes" tippen. 1 bis 2 Minuten warten.
+   - Netlify: dein Projekt öffnen > "Deploys" und den neuen
      Ordner "spielzeit" auf das Feld ziehen. Die Adresse bleibt gleich.
    - Am iPad die App mit Internet zweimal öffnen: beim ersten Mal
      lädt sie die neue Version, beim zweiten Mal läuft sie.
