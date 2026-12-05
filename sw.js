@@ -1,5 +1,5 @@
 /* Handball Spielzeit – hält die App offline verfügbar und holt neue Versionen sofort. */
-const CACHE = 'spielzeit-v7';
+const CACHE = 'spielzeit-v8';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 const NET_TIMEOUT = 3000; // so lange wartet die App beim Start auf das Netz, dann nimmt sie die gespeicherte Version
 

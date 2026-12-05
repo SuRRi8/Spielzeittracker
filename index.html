@@ -105,12 +105,21 @@ img { max-width: 100%; }
 .controls, .modebar { display: contents; }
 
 .clock {
+  appearance: none; -webkit-appearance: none; position: relative; margin: 0; cursor: pointer; text-align: left;
   display: flex; flex-direction: column; justify-content: center; gap: 2px;
-  min-width: 9.5rem; padding: 4px 14px;
+  min-width: 9.5rem; padding: 4px 30px 4px 14px;
   border-radius: 10px; border: 1px solid var(--line);
-  background: var(--surface); color: var(--ink);
+  background: var(--surface); color: var(--ink); font: inherit;
+  user-select: none; -webkit-user-select: none; touch-action: manipulation;
+}
+.clock:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.clock-adj {
+  position: absolute; top: 6px; right: 7px; width: 18px; height: 18px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 13px; font-weight: 700; line-height: 1;
+  border: 1.5px solid currentColor; opacity: .5;
 }
 .clock-time {
+  display: block;
   font-family: var(--f-num); font-weight: 700; font-size: 2.6rem; line-height: 1;
   font-variant-numeric: tabular-nums; letter-spacing: .01em;
 }
@@ -286,6 +295,29 @@ img { max-width: 100%; }
 .field.stacked .zone-tiles { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); grid-auto-rows: 170px; justify-content: stretch; }
 .field.stacked .bench { width: auto; }
 .field.stacked .bench-tiles { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); overflow: visible; }
+
+/* Spieluhr korrigieren */
+.clk-now { display: flex; align-items: center; justify-content: center; gap: 20px; padding: 6px 0 0; }
+.clk-val { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.clk-val span { font-size: .74rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.clk-val b { font-family: var(--f-num); font-weight: 700; font-size: 3rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.clk-new b { color: var(--court); }
+.clk-arrow { font-size: 1.6rem; color: var(--ink-2); }
+.clk-delta { text-align: center; font-weight: 600; margin-top: -6px !important; }
+.clk-delta.warn { color: var(--stop); }
+.clk-steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.clk-steps .btn { min-height: 56px; padding: 0 6px; font-family: var(--f-num); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) { .clk-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.clk-set { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--bg); }
+.clk-set label { font-size: .8rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); margin-right: auto; }
+.clk-inputs { display: inline-flex; align-items: center; gap: 6px; }
+.clk-inputs input {
+  width: 4.6rem; min-height: 50px; padding: 0 8px; text-align: center;
+  border-radius: 10px; border: 1px solid var(--line); background: var(--surface);
+  font-family: var(--f-num); font-weight: 700; font-size: 1.5rem; font-variant-numeric: tabular-nums;
+}
+.clk-inputs b { font-family: var(--f-num); font-size: 1.5rem; }
+.clk-set .btn { min-height: 50px; }
 
 /* Spielerin für einen Platz wählen */
 .pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
@@ -547,10 +579,11 @@ img { max-width: 100%; }
 
 <div class="app" id="app" data-run="0" data-mode="game">
   <header class="bar">
-    <div class="clock" id="clock" data-s="pre">
-      <div class="clock-time" id="clockTime">00:00</div>
-      <div class="clock-state"><span class="dot" aria-hidden="true"></span><span id="clockState">Vor Anpfiff</span></div>
-    </div>
+    <button class="clock" id="clock" type="button" data-s="pre" aria-label="Spieluhr korrigieren" title="Spieluhr korrigieren">
+      <span class="clock-time" id="clockTime">00:00</span>
+      <span class="clock-state"><span class="dot" aria-hidden="true"></span><span id="clockState">Vor Anpfiff</span></span>
+      <span class="clock-adj" aria-hidden="true">±</span>
+    </button>
 
     <div class="controls" id="controls">
       <button class="btn btn-main" id="mainBtn" type="button" data-a="go">Anpfiff</button>
@@ -644,6 +677,10 @@ img { max-width: 100%; }
       <button class="menu-item" type="button" id="mNew">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg>
         <span><b>Neues Spiel</b><small>Uhr und alle Spielzeiten auf 0 setzen</small></span>
+      </button>
+      <button class="menu-item" type="button" id="mClock">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9.5 2.5h5"/></svg>
+        <span><b>Spieluhr korrigieren</b><small>Zeit vor- oder zurückstellen, z. B. an die Hallenuhr anpassen</small></span>
       </button>
       <button class="menu-item" type="button" id="mExport">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 13v7h14v-7"/></svg>
@@ -780,6 +817,41 @@ img { max-width: 100%; }
     <div class="sheet-actions">
       <button class="btn grow" type="button" id="pickClear">Platz leeren</button>
       <button class="btn" type="button" id="pickCancel">Abbrechen</button>
+    </div>
+  </section>
+</div>
+
+<!-- Spieluhr korrigieren -->
+<div class="scrim" id="clkScrim" hidden>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="clkTitle">
+    <h2 id="clkTitle">Spieluhr korrigieren</h2>
+    <div class="clk-now" aria-live="polite">
+      <div class="clk-val"><span>Jetzt</span><b id="clkCur">00:00</b></div>
+      <div class="clk-arrow" aria-hidden="true">→</div>
+      <div class="clk-val clk-new"><span>Neu</span><b id="clkNew">00:00</b></div>
+    </div>
+    <p class="clk-delta" id="clkDelta">Keine Änderung</p>
+    <div class="clk-steps" id="clkSteps" role="group" aria-label="Zeit vor- oder zurückstellen">
+      <button class="btn" type="button" data-d="-60">−1 Min</button>
+      <button class="btn" type="button" data-d="-10">−10 s</button>
+      <button class="btn" type="button" data-d="-1">−1 s</button>
+      <button class="btn" type="button" data-d="1">+1 s</button>
+      <button class="btn" type="button" data-d="10">+10 s</button>
+      <button class="btn" type="button" data-d="60">+1 Min</button>
+    </div>
+    <form class="clk-set" id="clkSetForm" novalidate>
+      <label for="clkMin">Genaue Zeit</label>
+      <span class="clk-inputs">
+        <input id="clkMin" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="Min" autocomplete="off" aria-label="Minuten">
+        <b aria-hidden="true">:</b>
+        <input id="clkSec" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="Sek" autocomplete="off" aria-label="Sekunden">
+      </span>
+      <button class="btn" type="submit">Setzen</button>
+    </form>
+    <p class="sheet-sub" id="clkNote"></p>
+    <div class="sheet-actions">
+      <button class="btn grow" type="button" id="clkCancel">Abbrechen</button>
+      <button class="btn btn-go" type="button" id="clkApply">Übernehmen</button>
     </div>
   </section>
 </div>
@@ -1077,8 +1149,33 @@ img { max-width: 100%; }
     });
   }
 
+  // Spieluhr korrigieren.
+  // Vorwärts: die Spielerinnen auf dem Feld bekommen die Zeit dazu (sie haben in der Zeit gespielt), die Bank nicht.
+  // Rückwärts: die letzten Sekunden zählen für niemanden; ein Wechsel in dieser Zeit rückt auf die neue Uhrzeit.
+  // Nie vor den Beginn der 2. Halbzeit zurück, außer in der Halbzeitpause selbst: dann rückt der Halbzeitpfiff mit.
+  function clockLimits() {
+    const atHalf = !running() && G.reason === 'half';
+    return { atHalf, min: atHalf || G.h2 == null ? 0 : G.h2 };
+  }
+  function adjustClock(delta) {
+    const g = gms();
+    const { atHalf, min } = clockLimits();
+    const target = Math.max(min, g + delta);
+    const real = target - g;
+    if (!real) return;
+    if (real < 0) {
+      for (const id of Object.keys(G.iv)) {
+        G.iv[id] = G.iv[id].filter(([a]) => a < target).map(([a, b]) => [a, Math.min(b, target)]).filter(([a, b]) => b > a);
+        if (!G.iv[id].length) delete G.iv[id];
+      }
+      for (const id of Object.keys(G.on)) if (G.on[id] > target) G.on[id] = target;
+    }
+    G.acc += real;
+    if (atHalf) G.h2 = G.acc;
+  }
+
   /* ================= Elemente ================= */
-  const app = $('app'), grid = $('grid'), hint = $('hint');
+  const app = $('app'), grid = $('grid'), hint = $('hint'), clkScrim = $('clkScrim');
   const clockEl = $('clock'), clockTime = $('clockTime'), clockState = $('clockState');
   const mainBtn = $('mainBtn'), toBtn = $('toBtn'), halfBtn = $('halfBtn'), halfLbl = $('halfLbl');
   const countEl = $('count'), countNum = $('countNum'), undoBtn = $('undoBtn'), undoSub = $('undoSub');
@@ -1382,6 +1479,7 @@ img { max-width: 100%; }
     }
 
     if (sumCtx && sumCtx.live && !sumScrim.hidden && now() - lastSumPaint > 1000) renderSummary();
+    if (!clkScrim.hidden) paintClockSheet();
   }
 
   function setMode(m) {
@@ -1571,7 +1669,7 @@ img { max-width: 100%; }
   oppInput.addEventListener('input', () => setOpp(oppInput.value.trim()));
 
   /* ================= Bögen ================= */
-  const sheets = ['menuScrim', 'editScrim', 'sumScrim', 'arcScrim', 'askScrim', 'pickScrim'].map($);
+  const sheets = ['menuScrim', 'editScrim', 'sumScrim', 'arcScrim', 'askScrim', 'pickScrim', 'clkScrim'].map($);
   const closeSheets = () => sheets.forEach((s) => { s.hidden = true; });
 
   /* ---------- Menü ---------- */
@@ -1650,6 +1748,70 @@ img { max-width: 100%; }
   pickScrim.addEventListener('click', (e) => { if (e.target === pickScrim) closePicker(); });
   $('mArchive').addEventListener('click', () => { menuScrim.hidden = true; openArchive(); });
   $('mNew').addEventListener('click', () => { menuScrim.hidden = true; newGameFlow(); });
+  $('mClock').addEventListener('click', () => openClockSheet());
+
+  /* ---------- Spieluhr korrigieren ---------- */
+  // Die Korrektur ist ein Abstand (+/−) zur laufenden Uhr; „Genaue Zeit“ rechnet ihn aus der Hallenuhr aus.
+  let clkDelta = 0, clkClamped = false;
+  const signed = (ms) => (ms < 0 ? '−' : '+') + fmtShort(Math.abs(ms));
+  function setClockDelta(want) {
+    const lo = clockLimits().min - gms();
+    clkClamped = want < lo;
+    clkDelta = Math.max(want, lo);
+    paintClockSheet();
+  }
+  function openClockSheet() {
+    closeSheets();
+    clkDelta = 0; clkClamped = false;
+    $('clkMin').value = ''; $('clkSec').value = '';
+    paintClockSheet();
+    clkScrim.hidden = false;
+  }
+  function paintClockSheet() {
+    const g = gms();
+    const { min, atHalf } = clockLimits();
+    const t = Math.max(min, g + clkDelta), real = t - g;
+    const none = Math.abs(real) < 500;
+    $('clkCur').textContent = fmt(g);
+    $('clkNew').textContent = fmt(t);
+    const deltaEl = $('clkDelta');
+    deltaEl.textContent = none ? 'Keine Änderung' : 'Korrektur ' + signed(real);
+    deltaEl.classList.toggle('warn', clkClamped);
+    const onCourt = Object.keys(G.on).length;
+    let note;
+    if (clkClamped) note = min > 0 ? 'Weiter zurück geht nicht: Die 2. Halbzeit hat bei ' + fmt(min) + ' begonnen.' : 'Die Uhr kann nicht unter 00:00 gehen.';
+    else if (none) note = 'Stell die Zeit mit den Schritten ein oder gib die Zeit der Hallenuhr ein.';
+    else if (real > 0) note = onCourt ? 'Die ' + onCourt + (onCourt === 1 ? ' Spielerin' : ' Spielerinnen') + ' auf dem Feld bekommen ' + fmtShort(real) + ' dazu, die Bank bleibt unverändert.' : 'Niemand ist auf dem Feld, es ändert sich nur die Uhr.';
+    else note = 'Die letzten ' + fmtShort(-real) + ' zählen für niemanden: Wer gerade auf dem Feld steht, verliert sie. Ein Wechsel in dieser Zeit rückt auf die neue Uhrzeit.';
+    if (atHalf && !none) note += ' Der Halbzeitpfiff rückt mit.';
+    $('clkNote').textContent = note;
+    $('clkApply').disabled = none;
+  }
+  $('clock').addEventListener('click', openClockSheet);
+  $('clkSteps').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-d]');
+    if (b) setClockDelta(clkDelta + Number(b.dataset.d) * 1000);
+  });
+  $('clkSetForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const mm = parseInt($('clkMin').value.replace(/[^0-9]/g, ''), 10) || 0;
+    const ss = parseInt($('clkSec').value.replace(/[^0-9]/g, ''), 10) || 0;
+    if (ss > 59) { $('clkNote').textContent = 'Sekunden gehen nur bis 59.'; $('clkSec').focus(); return; }
+    setClockDelta((mm * 60 + ss) * 1000 - gms());
+  });
+  ['clkMin', 'clkSec'].forEach((id) => $(id).addEventListener('input', (e) => {
+    const v = e.target.value.replace(/[^0-9]/g, '');
+    if (v !== e.target.value) e.target.value = v;
+  }));
+  $('clkApply').addEventListener('click', () => {
+    const real = Math.max(clockLimits().min, gms() + clkDelta) - gms();
+    clkScrim.hidden = true;
+    if (Math.abs(real) < 500) return;
+    commit('Spieluhr ' + signed(real), () => adjustClock(clkDelta));
+    toast('Spieluhr ' + signed(real) + ' korrigiert');
+  });
+  $('clkCancel').addEventListener('click', () => { clkScrim.hidden = true; });
+  clkScrim.addEventListener('click', (e) => { if (e.target === clkScrim) clkScrim.hidden = true; });
   $('mExport').addEventListener('click', () => { exportData(); });
   $('mImport').addEventListener('click', () => { $('importFile').click(); });
 
@@ -2477,6 +2639,7 @@ img { max-width: 100%; }
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     if (!askScrim.hidden) askScrim.hidden = true;
+    else if (!clkScrim.hidden) clkScrim.hidden = true;
     else if (!pickScrim.hidden) closePicker();
     else if (!editScrim.hidden) closeEdit();
     else if (!sumScrim.hidden) closeSummary();
